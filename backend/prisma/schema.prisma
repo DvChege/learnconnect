@@ -1,0 +1,300 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String         @id @default(uuid())
+  name          String
+  email         String         @unique
+  phone         String?        @unique
+  password_hash String
+  role          Role           @default(STUDENT)
+  locale        String         @default("en")
+  created_at    DateTime       @default(now())
+  updated_at    DateTime       @updatedAt
+  
+  enrollments   Enrollment[]
+  subscriptions Subscription[]
+  transactions  Transaction[]
+  payments      Payment[]
+  progress      Progress[]
+  certificates  Certificate[]
+  chatSessions  ChatSession[]
+  attempts      Attempt[]
+  auditLogs     AuditLog[]
+}
+
+enum Role {
+  STUDENT
+  TEACHER
+  ADMIN
+}
+
+model Course {
+  id           String     @id @default(uuid())
+  title        String
+  description  String
+  price_cents  Int
+  currency     String
+  visibility   Visibility @default(DRAFT)
+  created_by   String
+  created_at   DateTime   @default(now())
+  updated_at   DateTime   @updatedAt
+  
+  lessons      Lesson[]
+  enrollments  Enrollment[]
+  quizzes      Quiz[]
+  certificates Certificate[]
+  chatSessions ChatSession[]
+  payments     Payment[]
+}
+
+enum Visibility {
+  DRAFT
+  PRIVATE
+  PUBLIC
+}
+
+model Lesson {
+  id           String   @id @default(uuid())
+  course_id    String
+  title        String
+  content_url  String
+  content_type String
+  duration_sec Int?
+  order_index  Int
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+  
+  course       Course    @relation(fields: [course_id], references: [id], onDelete: Cascade)
+  progress     Progress[]
+}
+
+model Enrollment {
+  id               String          @id @default(uuid())
+  user_id          String
+  course_id        String
+  status           EnrollmentStatus @default(ACTIVE)
+  access_expires_at DateTime?
+  created_at       DateTime        @default(now())
+  updated_at       DateTime        @updatedAt
+  
+  user             User            @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  course           Course          @relation(fields: [course_id], references: [id], onDelete: Cascade)
+  
+  @@unique([user_id, course_id])
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  COMPLETED
+  EXPIRED
+}
+
+model Subscription {
+  id                  String             @id @default(uuid())
+  user_id             String
+  plan                String
+  status              SubscriptionStatus @default(ACTIVE)
+  current_period_end  DateTime
+  provider            String
+  provider_customer_id String
+  created_at          DateTime          @default(now())
+  updated_at          DateTime          @updatedAt
+  
+  user                User              @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  payments            Payment[]
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELED
+  EXPIRED
+}
+
+model Transaction {
+  id           String            @id @default(uuid())
+  user_id      String
+  amount_cents Int
+  currency     String
+  provider     String
+  provider_ref String            @unique
+  type         TransactionType
+  status       TransactionStatus @default(PENDING)
+  meta         Json?
+  created_at   DateTime          @default(now())
+  updated_at   DateTime          @updatedAt
+  
+  user         User              @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  payment      Payment?
+}
+
+enum TransactionType {
+  PAYMENT
+  REFUND
+}
+
+enum TransactionStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+model Payment {
+  id              String        @id @default(uuid())
+  user_id         String
+  course_id       String?
+  subscription_id String?
+  transaction_id  String        @unique
+  payment_method  String
+  status          PaymentStatus @default(PENDING)
+  created_at      DateTime      @default(now())
+  updated_at      DateTime      @updatedAt
+  
+  user            User          @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  course          Course?       @relation(fields: [course_id], references: [id])
+  subscription    Subscription? @relation(fields: [subscription_id], references: [id])
+  transaction     Transaction   @relation(fields: [transaction_id], references: [id])
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+model Quiz {
+  id            String    @id @default(uuid())
+  course_id     String
+  title         String
+  passing_score Int
+  created_at    DateTime  @default(now())
+  updated_at    DateTime  @updatedAt
+  
+  course        Course    @relation(fields: [course_id], references: [id], onDelete: Cascade)
+  questions     Question[]
+  attempts      Attempt[]
+}
+
+model Question {
+  id          String       @id @default(uuid())
+  quiz_id     String
+  type        QuestionType
+  prompt      String
+  options_json Json
+  answer_key  String
+  created_at  DateTime     @default(now())
+  updated_at  DateTime     @updatedAt
+  
+  quiz        Quiz         @relation(fields: [quiz_id], references: [id], onDelete: Cascade)
+}
+
+enum QuestionType {
+  MULTIPLE_CHOICE
+  TRUE_FALSE
+  SHORT_ANSWER
+}
+
+model Attempt {
+  id           String    @id @default(uuid())
+  quiz_id      String
+  user_id      String
+  score        Int
+  started_at   DateTime
+  submitted_at DateTime
+  detail_json  Json
+  created_at   DateTime  @default(now())
+  updated_at   DateTime  @updatedAt
+  
+  quiz         Quiz      @relation(fields: [quiz_id], references: [id], onDelete: Cascade)
+  user         User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+}
+
+model Progress {
+  id          String    @id @default(uuid())
+  user_id     String
+  lesson_id   String
+  watched_sec Int       @default(0)
+  completed   Boolean   @default(false)
+  updated_at  DateTime  @updatedAt
+  
+  user        User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  lesson      Lesson    @relation(fields: [lesson_id], references: [id], onDelete: Cascade)
+  
+  @@unique([user_id, lesson_id])
+}
+
+model Certificate {
+  id         String   @id @default(uuid())
+  user_id    String
+  course_id  String
+  cert_code  String   @unique
+  issued_at  DateTime @default(now())
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+  
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  course     Course   @relation(fields: [course_id], references: [id], onDelete: Cascade)
+}
+
+model ChatSession {
+  id         String      @id @default(uuid())
+  user_id    String
+  course_id  String?
+  started_at DateTime    @default(now())
+  mode       ChatMode
+  created_at DateTime    @default(now())
+  updated_at DateTime    @updatedAt
+  
+  user       User        @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  course     Course?     @relation(fields: [course_id], references: [id])
+  messages   ChatMessage[]
+}
+
+enum ChatMode {
+  QA
+  EXPLAIN
+}
+
+model ChatMessage {
+  id          String   @id @default(uuid())
+  session_id  String
+  role        String
+  content     String
+  tokens      Int
+  created_at  DateTime @default(now())
+  
+  session     ChatSession @relation(fields: [session_id], references: [id], onDelete: Cascade)
+}
+
+model Webhook {
+  id           String   @id @default(uuid())
+  provider     String
+  event_id     String
+  event_type   String
+  payload_json Json
+  processed    Boolean  @default(false)
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  user_id    String?
+  actor      String
+  action     String
+  target     String
+  meta_json  Json?
+  created_at DateTime @default(now())
+  
+  user       User?    @relation(fields: [user_id], references: [id])
+}
